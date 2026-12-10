@@ -1,0 +1,1356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LeafBot 3D Simulation — Realistic Studio Edition</title>
+  <style>
+    :root {
+      --bg: #f4f8f2;
+      --card: #ffffff;
+      --ink: #1d2b1f;
+      --mut: #667a69;
+      --g: #2e8b57;
+      --r: #d64545;
+      --line: #dde7dc;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #121a14;
+        --card: #1b261e;
+        --ink: #e6f0e8;
+        --mut: #93a897;
+        --line: #2c3b30;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      overflow: hidden;
+    }
+    .app { display: grid; grid-template-columns: 1fr 390px; height: 100%; }
+    #stage {
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+      background: radial-gradient(ellipse at 50% 35%, #2b312d, #141816);
+    }
+    #stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #stage canvas:active { cursor: grabbing; }
+    .lbl {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 99px;
+      background: rgba(18, 24, 20, 0.78);
+      color: #f3f7f4;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    }
+    .cam-bar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 6px;
+      z-index: 5;
+      flex-wrap: wrap;
+    }
+    .cam-bar button {
+      font-size: 11px;
+      padding: 5px 11px;
+      border-radius: 99px;
+      background: rgba(18, 24, 20, 0.72);
+      color: #e8efe9;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    .cam-bar button.active {
+      background: var(--g);
+      border-color: var(--g);
+      color: #fff;
+    }
+    .hint {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      font-size: 11px;
+      color: rgba(235, 240, 236, 0.72);
+      pointer-events: none;
+    }
+    aside {
+      overflow: auto;
+      padding: 12px;
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 46% 1fr; }
+      aside { border-left: 0; border-top: 1px solid var(--line); }
+    }
+    h1 { font-size: 16px; margin: 0; }
+    h2 { font-size: 12px; margin: 0 0 6px; color: var(--mut); font-weight: 600; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    button, select {
+      font: inherit;
+      font-size: 13px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button.p { background: var(--g); color: #fff; border-color: var(--g); }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid var(--g);
+      outline-offset: 2px;
+    }
+    label { font-size: 12px; display: flex; gap: 5px; align-items: center; cursor: pointer; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .sn { font-size: 11px; color: var(--mut); }
+    .st { font-weight: 700; font-size: 15px; margin: 2px 0 4px; }
+    .sd { font-size: 13px; line-height: 1.45; }
+    .sc {
+      font: 11px ui-monospace, Menlo, monospace;
+      color: var(--mut);
+      margin-top: 6px;
+      word-break: break-word;
+    }
+    .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+    .bar i { display: block; height: 100%; background: var(--g); width: 0; transition: width 0.3s; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tile { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+    .tile span { display: block; font-size: 10px; color: var(--mut); }
+    .tile b { font-size: 13px; }
+    ul { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+    li { padding: 1px 0; color: var(--mut); }
+    li.ok { color: var(--g); }
+    li.no { color: var(--r); font-weight: 700; }
+    #res { font-size: 12px; font-weight: 700; margin-top: 4px; }
+    pre { margin: 0; font-size: 11px; white-space: pre-wrap; color: var(--mut); line-height: 1.4; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+<div class="app">
+  <div id="stage">
+    <div class="cam-bar">
+      <button data-cam="overview" class="active">Overview</button>
+      <button data-cam="follow">Follow Robot</button>
+      <button data-cam="base">Base Station</button>
+      <button data-cam="plants">Plants</button>
+    </div>
+    <div class="hint">Drag to orbit · Right-drag to pan · Scroll to zoom · Click anywhere to enable audio</div>
+  </div>
+  <aside>
+    <h1>LeafBot: how it works, step by step</h1>
+    <div class="row">
+      <button class="p" id="bPlay">Pause</button>
+      <button id="bNext">Next step</button>
+      <button id="bRestart">Restart</button>
+      <select id="spd" aria-label="Speed">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1x</option>
+        <option value="2">2x</option>
+        <option value="3">3x</option>
+      </select>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="obs" /> Put an obstacle on the line</label>
+      <label><input type="checkbox" id="low" /> Low water tank</label>
+      <label><input type="checkbox" id="snd" checked /> Sound</label>
+    </div>
+    <div class="card">
+      <div class="bar"><i id="prog"></i></div>
+      <div class="sn" id="sn"></div>
+      <div class="st" id="st"></div>
+      <div class="sd" id="sd"></div>
+      <div class="sc" id="sc"></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><span>Phone</span><b id="r_phone">-</b></div>
+      <div class="tile"><span>Robot state</span><b id="r_state">-</b></div>
+      <div class="tile"><span>Last mark passed</span><b id="r_plant">-</b></div>
+      <div class="tile"><span>Robot battery</span><b id="r_batt">-</b></div>
+      <div class="tile"><span>Obstacle distance</span><b id="r_dist">-</b></div>
+      <div class="tile"><span>Pump</span><b id="r_pump">-</b></div>
+      <div class="tile"><span>Tank</span><b id="r_tank">-</b></div>
+      <div class="tile"><span>Water used today</span><b id="r_daily">-</b></div>
+    </div>
+    <div class="card">
+      <h2>Base station rule check: tryPump()</h2>
+      <ul id="chk"></ul>
+      <div id="res"></div>
+    </div>
+    <div class="card">
+      <h2>Messages and events</h2>
+      <pre id="log"></pre>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = (id) => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ---------- Procedural PBR Textures & Live Displays ----------
+function mkCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+function createWoodTextures() {
+  const [c, ctx] = mkCanvas(1024, 1024);
+  const [rc, rctx] = mkCanvas(1024, 1024);
+  ctx.fillStyle = '#c8a780';
+  ctx.fillRect(0, 0, 1024, 1024);
+  rctx.fillStyle = '#a8a8a8';
+  rctx.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 480; i++) {
+    const y = Math.random() * 1024, h = 1 + Math.random() * 4, dark = Math.random() > 0.5;
+    ctx.fillStyle = dark ? 'rgba(92,62,34,0.09)' : 'rgba(245,224,195,0.08)';
+    ctx.fillRect(0, y, 1024, h);
+    rctx.fillStyle = dark ? 'rgba(210,210,210,0.14)' : 'rgba(130,130,130,0.12)';
+    rctx.fillRect(0, y, 1024, h);
+  }
+  for (let p = 128; p < 1024; p += 128) {
+    ctx.fillStyle = 'rgba(55,36,18,0.25)';
+    ctx.fillRect(0, p, 1024, 2);
+    rctx.fillStyle = '#efefef';
+    rctx.fillRect(0, p, 1024, 3);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const rough = new THREE.CanvasTexture(rc);
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+  rough.repeat.set(3, 2);
+  return { map, rough };
+}
+
+function createSoilTextures() {
+  const [c, ctx] = mkCanvas(512, 512);
+  const [bc, bctx] = mkCanvas(512, 512);
+  ctx.fillStyle = '#5a412b';
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = '#777777';
+  bctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4000; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 1 + Math.random() * 4.2, t = Math.random();
+    ctx.fillStyle = t < 0.12 ? '#c2b4a0' : t < 0.55 ? '#412c1b' : '#705236';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    const g = Math.floor(80 + Math.random() * 175);
+    bctx.fillStyle = `rgb(${g},${g},${g})`;
+    bctx.beginPath(); bctx.arc(x, y, r, 0, Math.PI * 2); bctx.fill();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bump = new THREE.CanvasTexture(bc);
+  return { map, bump };
+}
+
+function createClayTexture() {
+  const [c, ctx] = mkCanvas(512, 512);
+  ctx.fillStyle = '#c86d42';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 3200; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(90,35,15,0.08)' : 'rgba(245,190,155,0.08)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function createCardboardTexture() {
+  const [c, ctx] = mkCanvas(512, 512);
+  ctx.fillStyle = '#b98b56';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(70,45,20,0.06)' : 'rgba(255,235,205,0.04)';
+    ctx.fillRect(0, y, 512, 2);
+  }
+  ctx.fillStyle = 'rgba(218,195,145,0.58)';
+  ctx.fillRect(216, 0, 80, 512);
+  ctx.fillStyle = '#f4f2ec';
+  ctx.fillRect(60, 140, 140, 110);
+  ctx.fillStyle = '#222';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('PARCEL', 72, 166);
+  for (let x = 74; x < 186; x += 5) ctx.fillRect(x, 185, Math.random() > 0.4 ? 3 : 1, 44);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function createPhoneScreen() {
+  const [c, ctx] = mkCanvas(256, 448);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  function update(charging, lastMsg = 'Idle') {
+    ctx.fillStyle = charging ? '#0d261a' : '#14171a';
+    ctx.fillRect(0, 0, 256, 448);
+    ctx.fillStyle = '#9db3a3';
+    ctx.font = 'bold 16px system-ui';
+    ctx.fillText('13:40', 18, 28);
+    ctx.fillText(charging ? '⚡ 88%' : '87%', 178, 28);
+    ctx.fillStyle = charging ? '#1e8e54' : '#30363d';
+    ctx.beginPath(); ctx.roundRect(22, 62, 212, 118, 16); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px system-ui';
+    ctx.fillText('MacroDroid', 40, 98);
+    ctx.font = '15px system-ui';
+    ctx.fillStyle = '#d7f3e3';
+    ctx.fillText(charging ? 'Trigger: Power ON' : 'Trigger: Power OFF', 40, 128);
+    ctx.fillText(charging ? 'Wi-Fi GET /start' : 'Standby mode', 40, 154);
+    ctx.fillStyle = '#0a0d0f';
+    ctx.beginPath(); ctx.roundRect(22, 205, 212, 190, 12); ctx.fill();
+    ctx.fillStyle = '#5ee89b';
+    ctx.font = '13px monospace';
+    ctx.fillText('HTTP -> LeafBot', 36, 235);
+    ctx.fillStyle = '#b4c2ba';
+    ctx.fillText(lastMsg.slice(0, 22), 36, 265);
+    ctx.fillText(charging ? '200 OK' : 'Waiting USB...', 36, 295);
+    tex.needsUpdate = true;
+  }
+  update(false);
+  return { tex, update };
+}
+
+function createBaseOled() {
+  const [c, ctx] = mkCanvas(256, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  function update(tankMl, pumpOn, dailyMl) {
+    ctx.fillStyle = '#061016';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#1b5f7a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 248, 120);
+    ctx.fillStyle = '#5cd6ff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(`TANK: ${Math.round(tankMl)} ml`, 16, 38);
+    ctx.fillStyle = pumpOn ? '#ff6b6b' : '#7ae582';
+    ctx.fillText(`PUMP: ${pumpOn ? 'RUNNING' : 'READY'}`, 16, 72);
+    ctx.fillStyle = '#cbe7f0';
+    ctx.font = '16px monospace';
+    ctx.fillText(`DAY : ${dailyMl.toFixed(1)}/100 ml`, 16, 106);
+    tex.needsUpdate = true;
+  }
+  update(800, false, 0);
+  return { tex, update };
+}
+
+// ---------- Web Audio Procedural Sound Engine ----------
+let AC = null, sndOn = true, motorOsc, motorGain, pumpOsc, pumpGain, waterGain;
+function initAudio() {
+  if (AC) return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  AC = new AudioCtx();
+  motorOsc = AC.createOscillator();
+  motorOsc.type = 'sawtooth';
+  const mFilter = AC.createBiquadFilter();
+  mFilter.type = 'lowpass';
+  mFilter.frequency.value = 340;
+  motorGain = AC.createGain();
+  motorGain.gain.value = 0;
+  motorOsc.connect(mFilter).connect(motorGain).connect(AC.destination);
+  motorOsc.start();
+
+  pumpOsc = AC.createOscillator();
+  pumpOsc.type = 'triangle';
+  pumpOsc.frequency.value = 115;
+  pumpGain = AC.createGain();
+  pumpGain.gain.value = 0;
+  pumpOsc.connect(pumpGain).connect(AC.destination);
+  pumpOsc.start();
+
+  const buf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const noise = AC.createBufferSource();
+  noise.buffer = buf;
+  noise.loop = true;
+  const bp = AC.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 2100;
+  bp.Q.value = 1.4;
+  waterGain = AC.createGain();
+  waterGain.gain.value = 0;
+  noise.connect(bp).connect(waterGain).connect(AC.destination);
+  noise.start();
+}
+function unlockAudio() {
+  if (!sndOn) return;
+  if (!AC) initAudio();
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+window.addEventListener('pointerdown', unlockAudio, { passive: true });
+window.addEventListener('keydown', unlockAudio, { passive: true });
+
+function blip(freq) {
+  if (!AC || !sndOn || AC.state !== 'running') return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(freq, AC.currentTime);
+  g.gain.setValueAtTime(0.045, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + 0.16);
+  o.connect(g).connect(AC.destination);
+  o.start();
+  o.stop(AC.currentTime + 0.17);
+}
+function updateAudio(moving, speed, pumping) {
+  if (!AC) return;
+  if (!sndOn || AC.state !== 'running') {
+    motorGain.gain.value = 0;
+    pumpGain.gain.value = 0;
+    waterGain.gain.value = 0;
+    return;
+  }
+  motorGain.gain.value = moving ? 0.018 : 0;
+  motorOsc.frequency.value = 65 + speed * 42;
+  pumpGain.gain.value = pumping ? 0.025 : 0;
+  waterGain.gain.value = pumping ? 0.045 : 0;
+}
+
+// ---------- Renderer, Studio IBL & OrbitControls ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x161a17, 0.016);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.85;
+
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 120);
+camera.position.set(4.2, 8.8, 15.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI / 2 - 0.05;
+controls.minDistance = 4;
+controls.maxDistance = 36;
+controls.target.set(-0.5, 0.5, 0);
+
+const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.2);
+keyLight.position.set(8, 15, 9);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.bias = -0.0003;
+keyLight.shadow.camera.left = -14;
+keyLight.shadow.camera.right = 14;
+keyLight.shadow.camera.top = 11;
+keyLight.shadow.camera.bottom = -11;
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 45;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x9ecbff, 0.65);
+rimLight.position.set(-10, 7, -8);
+scene.add(rimLight);
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+// ---------- 3D Environment & Hardware Builders ----------
+const PX = [-2, 1.5, 5], HOME = -6, OBX = 1, CAP = 1000;
+
+// Workbench + Tape Track
+const { map: woodMap, rough: woodRough } = createWoodTextures();
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 90),
+  new THREE.MeshStandardMaterial({ color: 0x171b18, roughness: 0.92 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.25;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const bench = new THREE.Mesh(
+  new THREE.BoxGeometry(22.5, 0.28, 12.6),
+  new THREE.MeshStandardMaterial({ map: woodMap, roughnessMap: woodRough, roughness: 0.68, metalness: 0.03 })
+);
+bench.position.set(-0.6, -0.14, 0.2);
+bench.receiveShadow = true;
+bench.castShadow = true;
+scene.add(bench);
+
+const trim = new THREE.Mesh(
+  new THREE.BoxGeometry(22.62, 0.1, 12.72),
+  new THREE.MeshStandardMaterial({ color: 0x3b4045, roughness: 0.35, metalness: 0.75 })
+);
+trim.position.set(-0.6, -0.22, 0.2);
+scene.add(trim);
+
+const tapeMat = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.36, metalness: 0.04 });
+const mainLine = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.008, 0.22), tapeMat);
+mainLine.position.set(0.6, 0.004, 0);
+mainLine.receiveShadow = true;
+scene.add(mainLine);
+[HOME, ...PX].forEach((x) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.009, 1.04), tapeMat);
+  m.position.set(x, 0.005, 0);
+  m.receiveShadow = true;
+  scene.add(m);
+});
+
+// Shared PBR Materials
+const matAluminum = new THREE.MeshStandardMaterial({ color: 0xcbd0d6, roughness: 0.28, metalness: 0.88 });
+const matBrass = new THREE.MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.25, metalness: 0.9 });
+const matBlackPcb = new THREE.MeshStandardMaterial({ color: 0x121519, roughness: 0.45, metalness: 0.15 });
+const matBluePcb = new THREE.MeshStandardMaterial({ color: 0x1a4f9c, roughness: 0.4, metalness: 0.12 });
+const matRedPcb = new THREE.MeshStandardMaterial({ color: 0xa61e24, roughness: 0.42, metalness: 0.1 });
+
+// Base Station
+const baseGroup = new THREE.Group();
+baseGroup.position.set(-7.7, 0, 1.9);
+scene.add(baseGroup);
+
+const baseDeck = new THREE.Mesh(
+  new THREE.BoxGeometry(2.75, 0.1, 2.1),
+  new THREE.MeshPhysicalMaterial({ color: 0xeef1ec, roughness: 0.22, metalness: 0.05, clearcoat: 0.65 })
+);
+baseDeck.position.set(0.45, 0.07, 0);
+baseDeck.castShadow = true;
+baseDeck.receiveShadow = true;
+baseGroup.add(baseDeck);
+
+[[-0.82, -0.9], [1.72, -0.9], [-0.82, 0.9], [1.72, 0.9]].forEach(([x, z]) => {
+  const f = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.08, 0.03, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 })
+  );
+  f.position.set(x, 0.015, z);
+  baseGroup.add(f);
+});
+
+const loadCell = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.09, 0.14), matAluminum);
+loadCell.position.set(-0.22, 0.16, 0);
+loadCell.castShadow = true;
+baseGroup.add(loadCell);
+
+const platter = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.56, 0.56, 0.05, 28),
+  new THREE.MeshStandardMaterial({ color: 0xd9831a, roughness: 0.35 })
+);
+platter.position.set(0, 0.23, 0);
+platter.castShadow = true;
+baseGroup.add(platter);
+
+const hxBoard = new THREE.Mesh(
+  new THREE.BoxGeometry(0.28, 0.025, 0.2),
+  new THREE.MeshStandardMaterial({ color: 0x16633b, roughness: 0.42 })
+);
+hxBoard.position.set(-0.68, 0.135, 0.65);
+baseGroup.add(hxBoard);
+
+const tankGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.5, 0.5, 1.56, 32),
+  new THREE.MeshPhysicalMaterial({ color: 0xd8f0ff, roughness: 0.08, transmission: 0.85, transparent: true, opacity: 0.42, ior: 1.48 })
+);
+tankGlass.position.set(0, 1.03, 0);
+baseGroup.add(tankGlass);
+
+const tankCap = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.52, 0.52, 0.07, 32),
+  new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.35 })
+);
+tankCap.position.set(0, 1.83, 0);
+tankCap.castShadow = true;
+baseGroup.add(tankCap);
+
+const breather = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 16), matBrass);
+breather.position.set(0, 1.88, 0);
+baseGroup.add(breather);
+
+const waterGeo = new THREE.CylinderGeometry(0.46, 0.46, 1.44, 28);
+waterGeo.translate(0, 0.72, 0);
+const waterMesh = new THREE.Mesh(
+  waterGeo,
+  new THREE.MeshPhysicalMaterial({ color: 0x2a93f5, roughness: 0.08, transparent: true, opacity: 0.8, clearcoat: 1 })
+);
+waterMesh.position.set(0, 0.26, 0);
+baseGroup.add(waterMesh);
+
+const bubbles = Array.from({ length: 10 }, (_, i) => {
+  const b = new THREE.Mesh(
+    new THREE.SphereGeometry(0.02 + (i % 3) * 0.008, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xcbeaff, transparent: true, opacity: 0.6 })
+  );
+  b.position.set(Math.cos(i) * 0.25, 0.35 + i * 0.1, Math.sin(i) * 0.25);
+  b.userData.speed = 0.25 + (i % 4) * 0.12;
+  baseGroup.add(b);
+  return b;
+});
+
+const pumpBody = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.22, 0.22, 0.56, 20),
+  new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.4, metalness: 0.2 })
+);
+pumpBody.rotation.z = Math.PI / 2;
+pumpBody.position.set(1.25, 0.34, 0.25);
+pumpBody.castShadow = true;
+baseGroup.add(pumpBody);
+
+const pumpHead = new THREE.Mesh(
+  new THREE.BoxGeometry(0.22, 0.34, 0.34),
+  new THREE.MeshStandardMaterial({ color: 0x1b6d75, roughness: 0.35 })
+);
+pumpHead.position.set(1.52, 0.34, 0.25);
+pumpHead.castShadow = true;
+baseGroup.add(pumpHead);
+
+const barb = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 12), matBrass);
+barb.rotation.z = Math.PI / 2;
+barb.position.set(1.66, 0.38, 0.25);
+baseGroup.add(barb);
+
+const pumpLedMat = new THREE.MeshStandardMaterial({ color: 0x441111, emissive: 0x330000, emissiveIntensity: 1.8 });
+const pumpLed = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), pumpLedMat);
+pumpLed.position.set(1.52, 0.55, 0.25);
+baseGroup.add(pumpLed);
+
+const relayPcb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.28), matBluePcb);
+relayPcb.position.set(0.95, 0.135, -0.72);
+baseGroup.add(relayPcb);
+
+const relayCube = new THREE.Mesh(
+  new THREE.BoxGeometry(0.18, 0.15, 0.15),
+  new THREE.MeshStandardMaterial({ color: 0x1e75d6, roughness: 0.35 })
+);
+relayCube.position.set(0.92, 0.22, -0.72);
+relayCube.castShadow = true;
+baseGroup.add(relayCube);
+
+const baseEsp = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.03, 0.28), matBlackPcb);
+baseEsp.position.set(0.1, 0.135, -0.72);
+baseGroup.add(baseEsp);
+
+const baseShield = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.16), matAluminum);
+baseShield.position.set(0.16, 0.165, -0.72);
+baseGroup.add(baseShield);
+
+const baseOled = createBaseOled();
+const oledBezel = new THREE.Mesh(
+  new THREE.BoxGeometry(0.62, 0.34, 0.04),
+  new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.4 })
+);
+oledBezel.position.set(1.05, 0.31, 0.85);
+oledBezel.rotation.x = -0.55;
+oledBezel.castShadow = true;
+baseGroup.add(oledBezel);
+const oledScr = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.27), new THREE.MeshBasicMaterial({ map: baseOled.tex }));
+oledScr.position.set(0, 0, 0.022);
+oledBezel.add(oledScr);
+
+// Phone + Cable
+const phoneGroup = new THREE.Group();
+phoneGroup.position.set(-4.2, 0, 3.4);
+phoneGroup.rotation.y = 0.3;
+scene.add(phoneGroup);
+
+const phoneBody = new THREE.Mesh(
+  new THREE.BoxGeometry(0.68, 1.24, 0.08),
+  new THREE.MeshPhysicalMaterial({ color: 0x1d2024, roughness: 0.22, metalness: 0.75 })
+);
+phoneBody.position.set(0, 0.65, 0);
+phoneBody.rotation.x = -0.25;
+phoneBody.castShadow = true;
+phoneGroup.add(phoneBody);
+
+const phoneScreen = createPhoneScreen();
+const phoneDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.12), new THREE.MeshBasicMaterial({ map: phoneScreen.tex }));
+phoneDisplay.position.set(0, 0, 0.042);
+phoneBody.add(phoneDisplay);
+
+const stand = new THREE.Mesh(
+  new THREE.BoxGeometry(0.46, 0.14, 0.5),
+  new THREE.MeshStandardMaterial({ color: 0x2c3035, roughness: 0.5, metalness: 0.4 })
+);
+stand.position.set(0, 0.07, -0.05);
+stand.castShadow = true;
+phoneGroup.add(stand);
+
+const charger = new THREE.Mesh(
+  new THREE.BoxGeometry(0.36, 0.36, 0.26),
+  new THREE.MeshStandardMaterial({ color: 0xf0f2f4, roughness: 0.35 })
+);
+charger.position.set(0.95, 0.18, 0.05);
+charger.castShadow = true;
+phoneGroup.add(charger);
+
+const cable = new THREE.Mesh(
+  new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3([V(0.77, 0.18, 0.05), V(0.45, 0.04, 0.15), V(0.15, 0.03, 0.18), V(0, 0.09, 0.14)]),
+    24, 0.018, 8, false
+  ),
+  new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.6 })
+);
+cable.castShadow = true;
+phoneGroup.add(cable);
+
+// LeafBot Rover
+const robotGroup = new THREE.Group();
+scene.add(robotGroup);
+
+const lowerDeck = new THREE.Mesh(
+  new THREE.BoxGeometry(1.16, 0.05, 0.66),
+  new THREE.MeshPhysicalMaterial({ color: 0x1d6f78, roughness: 0.34, metalness: 0.35, clearcoat: 0.35 })
+);
+lowerDeck.position.set(0, 0.22, 0);
+lowerDeck.castShadow = true;
+lowerDeck.receiveShadow = true;
+robotGroup.add(lowerDeck);
+
+const upperDeck = new THREE.Mesh(
+  new THREE.BoxGeometry(0.92, 0.04, 0.54),
+  new THREE.MeshPhysicalMaterial({ color: 0x20262b, roughness: 0.18, metalness: 0.1, clearcoat: 0.85 })
+);
+upperDeck.position.set(-0.08, 0.42, 0);
+upperDeck.castShadow = true;
+robotGroup.add(upperDeck);
+
+const standoffGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.18, 6);
+[[-0.46, -0.22], [-0.46, 0.22], [0.3, -0.22], [0.3, 0.22]].forEach(([x, z]) => {
+  const s = new THREE.Mesh(standoffGeo, matBrass);
+  s.position.set(x, 0.32, z);
+  s.castShadow = true;
+  robotGroup.add(s);
+});
+
+const lipo = new THREE.Mesh(
+  new THREE.BoxGeometry(0.46, 0.12, 0.28),
+  new THREE.MeshStandardMaterial({ color: 0x1d4d8f, roughness: 0.35 })
+);
+lipo.position.set(-0.22, 0.31, 0);
+lipo.castShadow = true;
+robotGroup.add(lipo);
+
+const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.88 });
+const gearboxMat = new THREE.MeshStandardMaterial({ color: 0xe3a018, roughness: 0.45 });
+const tireGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 28); tireGeo.rotateX(Math.PI / 2);
+const rimGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.128, 18); rimGeo.rotateX(Math.PI / 2);
+const treadGeo = new THREE.BoxGeometry(0.025, 0.02, 0.126);
+
+const wheels = [-0.39, 0.39].map((z) => {
+  const gb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.12), gearboxMat);
+  gb.position.set(-0.14, 0.19, z > 0 ? 0.24 : -0.24);
+  gb.castShadow = true;
+  robotGroup.add(gb);
+
+  const wGroup = new THREE.Group();
+  wGroup.position.set(-0.14, 0.22, z);
+  robotGroup.add(wGroup);
+  const tire = new THREE.Mesh(tireGeo, rubberMat);
+  tire.castShadow = true;
+  wGroup.add(tire);
+  wGroup.add(new THREE.Mesh(rimGeo, matAluminum));
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    const lug = new THREE.Mesh(treadGeo, rubberMat);
+    lug.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0);
+    lug.rotation.z = a + Math.PI / 2;
+    wGroup.add(lug);
+  }
+  const dot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf27c22, roughness: 0.4 })
+  );
+  dot.position.set(0.08, 0, z > 0 ? 0.068 : -0.068);
+  wGroup.add(dot);
+  return wGroup;
+});
+
+const casterMount = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 12), matAluminum);
+casterMount.position.set(0.44, 0.15, 0);
+robotGroup.add(casterMount);
+const casterBall = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), matAluminum);
+casterBall.position.set(0.44, 0.075, 0);
+casterBall.castShadow = true;
+robotGroup.add(casterBall);
+
+// ESP32 + TB6612 + HC-SR04 + IR + Mast
+const espPcb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.025, 0.22), matBlackPcb);
+espPcb.position.set(-0.14, 0.455, 0);
+robotGroup.add(espPcb);
+const espShield = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.032, 0.14), matAluminum);
+espShield.position.set(-0.08, 0.482, 0);
+robotGroup.add(espShield);
+const espAntenna = new THREE.Mesh(
+  new THREE.BoxGeometry(0.09, 0.014, 0.16),
+  new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.5 })
+);
+espAntenna.position.set(-0.31, 0.465, 0);
+robotGroup.add(espAntenna);
+[-0.09, 0.09].forEach((zOff) => {
+  for (let i = -3; i <= 3; i++) {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.035, 6), matBrass);
+    pin.position.set(-0.14 + i * 0.04, 0.47, zOff);
+    robotGroup.add(pin);
+  }
+});
+
+const statusMat = new THREE.MeshStandardMaterial({ color: 0x888888, emissive: 0x888888, emissiveIntensity: 1.8 });
+const statusLed = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 12), statusMat);
+statusLed.position.set(-0.44, 0.465, 0);
+robotGroup.add(statusLed);
+
+const driverPcb = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.024, 0.15), matRedPcb);
+driverPcb.position.set(0.24, 0.455, 0);
+robotGroup.add(driverPcb);
+
+const ultraPcb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.48), matBluePcb);
+ultraPcb.position.set(0.55, 0.33, 0);
+ultraPcb.castShadow = true;
+robotGroup.add(ultraPcb);
+
+const transGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.08, 20); transGeo.rotateZ(Math.PI / 2);
+const meshFaceMat = new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.6, metalness: 0.7 });
+[-0.13, 0.13].forEach((z) => {
+  const can = new THREE.Mesh(transGeo, matAluminum);
+  can.position.set(0.595, 0.33, z);
+  can.castShadow = true;
+  robotGroup.add(can);
+  const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.01, 16), meshFaceMat);
+  grille.rotation.z = Math.PI / 2;
+  grille.position.set(0.636, 0.33, z);
+  robotGroup.add(grille);
+});
+
+const ultraWave = new THREE.Mesh(
+  new THREE.RingGeometry(0.08, 0.11, 24),
+  new THREE.MeshBasicMaterial({ color: 0x4deeea, transparent: true, opacity: 0, side: THREE.DoubleSide })
+);
+ultraWave.rotation.y = Math.PI / 2;
+ultraWave.position.set(0.66, 0.33, 0);
+robotGroup.add(ultraWave);
+
+const irLeds = [-0.14, 0.14].map((z) => {
+  const h = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.09), matBluePcb);
+  h.position.set(0.46, 0.14, z);
+  robotGroup.add(h);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x551818, emissive: 0x220000, emissiveIntensity: 1.5 });
+  const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), mat);
+  e.position.set(0.46, 0.105, z);
+  robotGroup.add(e);
+  return mat;
+});
+
+const mastV = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.68, 14), matAluminum);
+mastV.position.set(0.1, 0.76, -0.24);
+mastV.castShadow = true;
+robotGroup.add(mastV);
+const joint = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), matBrass);
+joint.position.set(0.1, 1.09, -0.24);
+robotGroup.add(joint);
+const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.06, 14), matAluminum);
+arm.rotation.x = Math.PI / 2;
+arm.position.set(0.1, 1.09, -0.77);
+arm.castShadow = true;
+robotGroup.add(arm);
+const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.012, 0.09, 12), matBrass);
+nozzle.position.set(0.1, 1.04, -1.3);
+nozzle.castShadow = true;
+robotGroup.add(nozzle);
+
+// Plants (Terracotta Pots + Soil + Curved Leaves)
+const clayTex = createClayTexture();
+const { map: soilMap, bump: soilBump } = createSoilTextures();
+const clayMat = new THREE.MeshStandardMaterial({ map: clayTex, roughness: 0.78, metalness: 0.02 });
+const leafMat = new THREE.MeshPhysicalMaterial({ color: 0x458b42, roughness: 0.42, clearcoat: 0.25, side: THREE.DoubleSide });
+const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b6633, roughness: 0.72 });
+
+const leafShape = new THREE.Shape();
+leafShape.moveTo(0, 0);
+leafShape.quadraticCurveTo(0.14, 0.22, 0.08, 0.48);
+leafShape.quadraticCurveTo(0, 0.62, 0, 0.66);
+leafShape.quadraticCurveTo(0, 0.62, -0.08, 0.48);
+leafShape.quadraticCurveTo(-0.14, 0.22, 0, 0);
+const leafGeo = new THREE.ShapeGeometry(leafShape, 10);
+const posAttr = leafGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) posAttr.setZ(i, -Math.pow(posAttr.getY(i), 1.7) * 0.26);
+leafGeo.computeVertexNormals();
+
+const saucerGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0, 0), new THREE.Vector2(0.43, 0), new THREE.Vector2(0.49, 0.07),
+  new THREE.Vector2(0.46, 0.075), new THREE.Vector2(0.41, 0.02), new THREE.Vector2(0, 0.02)
+], 32);
+const potGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0, 0.02), new THREE.Vector2(0.36, 0.02), new THREE.Vector2(0.48, 0.56),
+  new THREE.Vector2(0.52, 0.57), new THREE.Vector2(0.52, 0.65), new THREE.Vector2(0.44, 0.65),
+  new THREE.Vector2(0.43, 0.58)
+], 32);
+
+const plants = PX.map((x) => {
+  const g = new THREE.Group();
+  g.position.set(x, 0, -1.65);
+  scene.add(g);
+  const s = new THREE.Mesh(saucerGeo, clayMat); s.castShadow = true; s.receiveShadow = true; g.add(s);
+  const p = new THREE.Mesh(potGeo, clayMat); p.castShadow = true; p.receiveShadow = true; g.add(p);
+
+  const soilMat = new THREE.MeshPhysicalMaterial({
+    map: soilMap, bumpMap: soilBump, bumpScale: 0.035, color: 0xffffff, roughness: 0.94, clearcoat: 0
+  });
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.42, 0.05, 28), soilMat);
+  soil.position.y = 0.58;
+  soil.receiveShadow = true;
+  g.add(soil);
+
+  const leavesGroup = new THREE.Group();
+  leavesGroup.position.y = 0.6;
+  g.add(leavesGroup);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 0.28, 10), stemMat);
+  stem.position.y = 0.14;
+  stem.castShadow = true;
+  leavesGroup.add(stem);
+
+  for (let k = 0; k < 7; k++) {
+    const tier = k < 4 ? 0 : 1;
+    const blade = new THREE.Mesh(leafGeo, leafMat);
+    blade.position.y = 0.14 + tier * 0.12;
+    blade.rotation.order = 'YXZ';
+    blade.rotation.y = k * ((Math.PI * 2) / 7) + (k % 2) * 0.22;
+    blade.rotation.x = tier === 0 ? 0.85 : 0.45;
+    blade.scale.setScalar(tier === 0 ? 1.0 : 0.76);
+    blade.castShadow = true;
+    leavesGroup.add(blade);
+  }
+  return { group: g, soilMat, leavesGroup, wet: 0, k: 0 };
+});
+
+// Cardboard Parcel Obstacle
+const obstacle = new THREE.Mesh(
+  new THREE.BoxGeometry(0.56, 0.52, 0.56),
+  new THREE.MeshStandardMaterial({ map: createCardboardTexture(), roughness: 0.85, metalness: 0.02 })
+);
+obstacle.position.set(OBX, 0.26, 0);
+obstacle.castShadow = true;
+obstacle.receiveShadow = true;
+obstacle.visible = false;
+scene.add(obstacle);
+
+// Silicone Hose + Water Core
+scene.updateMatrixWorld(true);
+const pumpOutWorld = new THREE.Vector3();
+barb.getWorldPosition(pumpOutWorld);
+
+const tubeOuterMat = new THREE.MeshPhysicalMaterial({ color: 0xdce6eb, roughness: 0.25, transparent: true, opacity: 0.5, clearcoat: 0.8 });
+const tubeInnerMat = new THREE.MeshStandardMaterial({ color: 0x38a5ff, roughness: 0.2, emissive: 0x0a3d66, emissiveIntensity: 0.5 });
+let tubeOuter = null, tubeInner = null, lastTubeX = null, lastTubeRot = null;
+
+function tipWorld() {
+  robotGroup.updateMatrixWorld(true);
+  return robotGroup.localToWorld(V(0.1, 1.0, -1.3));
+}
+function updateTube(force = false) {
+  if (!force && Math.abs(S.x - lastTubeX) < 1e-4 && Math.abs(S.rot - lastTubeRot) < 1e-4) {
+    tubeInnerMat.color.setHex(S.pump ? 0x3aa8ff : 0x9fb2bd);
+    tubeInnerMat.emissiveIntensity = S.pump ? 0.9 : 0.05;
+    return;
+  }
+  lastTubeX = S.x;
+  lastTubeRot = S.rot;
+  robotGroup.updateMatrixWorld(true);
+  const rear = V(S.x - 0.72, 0.06, 0.1), g0 = V(-5.9, 0.05, 1.6);
+  const curve = new THREE.CatmullRomCurve3([
+    pumpOutWorld.clone(), g0, g0.clone().lerp(rear, 0.35), g0.clone().lerp(rear, 0.7),
+    rear, V(S.x - 0.35, 0.35, -0.05),
+    robotGroup.localToWorld(V(0.1, 0.85, -0.24)), robotGroup.localToWorld(V(0.1, 1.12, -0.58)), tipWorld()
+  ]);
+  const gOut = new THREE.TubeGeometry(curve, 52, 0.036, 8, false);
+  const gIn = new THREE.TubeGeometry(curve, 52, 0.02, 6, false);
+  if (tubeOuter) {
+    tubeOuter.geometry.dispose(); tubeOuter.geometry = gOut;
+    tubeInner.geometry.dispose(); tubeInner.geometry = gIn;
+  } else {
+    tubeOuter = new THREE.Mesh(gOut, tubeOuterMat);
+    tubeInner = new THREE.Mesh(gIn, tubeInnerMat);
+    tubeOuter.castShadow = true;
+    scene.add(tubeInner); scene.add(tubeOuter);
+  }
+}
+
+// Droplets, Water Stream, Splashes, Signal Packets & Labels
+const dropGeo = new THREE.SphereGeometry(0.038, 10, 8);
+const dropMat = new THREE.MeshPhysicalMaterial({ color: 0x60bdff, roughness: 0.05, transmission: 0.65, transparent: true, opacity: 0.9 });
+const streamMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.013, 0.009, 1, 8),
+  new THREE.MeshPhysicalMaterial({ color: 0x70c4ff, transparent: true, opacity: 0.75, roughness: 0.1 })
+);
+streamMesh.visible = false;
+scene.add(streamMesh);
+
+const ringGeo = new THREE.RingGeometry(0.03, 0.05, 20);
+const wetSoilColor = new THREE.Color(0x523c28);
+let drops = [], splashes = [], packets = [], logs = [];
+const pkGeo = new THREE.SphereGeometry(0.11, 14, 12);
+
+function spawnDrop() {
+  const m = new THREE.Mesh(dropGeo, dropMat);
+  m.position.copy(tipWorld());
+  m.position.x += (Math.random() - 0.5) * 0.05;
+  scene.add(m);
+  drops.push({ m, v: 0 });
+}
+function log(s) {
+  logs.push(s);
+  if (logs.length > 8) logs.shift();
+  $('log').textContent = logs.join('\n');
+}
+function anchor(o) {
+  const p = new THREE.Vector3();
+  o.getWorldPosition(p);
+  return p;
+}
+function pk(a, b, label, col = 0xffc400) {
+  const m = new THREE.Mesh(pkGeo, new THREE.MeshBasicMaterial({ color: col }));
+  scene.add(m);
+  packets.push({ a, b, m, t: 0 });
+  log(label);
+  blip(col === 0xff4040 ? 220 : 660);
+}
+
+const labels = [
+  [phoneGroup, 'Phone (MacroDroid)', 1.5],
+  [baseGroup, 'Base: ESP32, HX711, Pump, Tank', 2.25],
+  [robotGroup, 'LeafBot ESP32', 1.65]
+];
+plants.forEach((p, i) => labels.push([p.group, `Plant ${i + 1}`, 1.45]));
+labels.forEach((l) => {
+  l.el = document.createElement('div');
+  l.el.className = 'lbl';
+  l.el.textContent = l[1];
+  stage.appendChild(l.el);
+});
+
+// Camera Presets
+let camMode = 'overview', camAnimating = false;
+const camGoal = { pos: V(4.2, 8.8, 15.2), target: V(-0.5, 0.5, 0) };
+function setCamPreset(mode) {
+  camMode = mode;
+  document.querySelectorAll('.cam-bar button').forEach((b) => b.classList.toggle('active', b.dataset.cam === mode));
+  if (mode === 'overview') { camGoal.pos.set(4.2, 8.8, 15.2); camGoal.target.set(-0.5, 0.5, 0); camAnimating = true; }
+  else if (mode === 'base') { camGoal.pos.set(-4.2, 3.6, 5.8); camGoal.target.set(-7.2, 0.8, 1.8); camAnimating = true; }
+  else if (mode === 'plants') { camGoal.pos.set(2.2, 4.0, 5.5); camGoal.target.set(1.5, 0.6, -1.5); camAnimating = true; }
+}
+document.querySelectorAll('.cam-bar button').forEach((b) => { b.onclick = () => setCamPreset(b.dataset.cam); });
+controls.addEventListener('start', () => {
+  camAnimating = false;
+  if (camMode !== 'follow') document.querySelectorAll('.cam-bar button').forEach((b) => b.classList.remove('active'));
+});
+
+// ---------- Simulation State Machine ----------
+let S, idx = -1, cur = null, done = false, holdT = 0, playing = true, speed = 1, lx = HOME;
+const CODES = ['ESTOP', 'BAD_PLANT', 'BUSY', 'NO_SCALE', 'LOW_WATER', 'PLANT_LIMIT', 'WAIT', 'DAILY_LIMIT'];
+const RULES = [
+  'Emergency stop is not pressed', 'Plant number is valid', 'Pump is not already running',
+  'Scale (HX711) is connected', 'Tank is above the low-water level', 'Plant is under its drips-per-day limit',
+  'Wait time since the last drip has passed', 'Daily water limit is not exceeded'
+];
+$('chk').innerHTML = RULES.map((r) => `<li>- ${r}</li>`).join('');
+function resetChecks() {
+  [...$('chk').children].forEach((li, i) => { li.className = ''; li.textContent = `- ${RULES[i]}`; });
+  $('res').textContent = '';
+}
+function mark(j, pass) {
+  const li = $('chk').children[j];
+  li.className = pass ? 'ok' : 'no';
+  li.textContent = `${pass ? '✓ ' : '✗ '}${RULES[j]}`;
+}
+
+function moveTo(tx, dir, dt) {
+  const ahead = obstacle.visible && dir > 0 && S.x < OBX - 0.3;
+  S.dist = ahead ? Math.round((OBX - 0.25 - (S.x + 0.55)) * 16) : -1;
+  if (ahead && S.dist < 15) {
+    if (!S.blocked) { S.blocked = true; S.blockT = 0; log(`Ultrasonic: ${S.dist} cm, robot stops (BLOCKED)`); }
+    S.state = 'Stopped - obstacle'; S.moving = false; S.irL = S.irR = 0; S.blockT += dt;
+    if (S.blockT > 3) { obstacle.visible = false; $('obs').checked = false; }
+    return false;
+  }
+  if (S.blocked) { S.blocked = false; S.state = dir > 0 ? `Going to plant ${S.plant + 1}` : 'Returning home'; log('Obstacle gone, robot resumes'); }
+  S.moving = true;
+  const rem = Math.abs(tx - S.x), want = Math.min(1.7, 0.5 + rem * 1.6);
+  S.v += (want - S.v) * Math.min(1, dt * 4);
+  S.x += dir * Math.min(S.v * dt, rem);
+  const w = Math.sin(performance.now() / 200);
+  S.irL = w > 0.6 ? 1 : 0; S.irR = w < -0.6 ? 1 : 0;
+  return Math.abs(tx - S.x) < 1e-3;
+}
+
+const steps = [];
+const add = (title, text, code, enter, upd) => steps.push({ title, text, code, title0: title, text0: text, enter: enter || (() => {}), upd, t: 0 });
+const W = (d) => (dt, s) => (s.t += dt) >= d;
+
+add('Everything is parked', 'The robot sits on the home mark with its motors off. The base station has the water bottle on a load cell, and the pump relay is OFF (the first thing the base firmware does at boot). Nothing moves until a START command arrives.', 'base setup(): relayWrite(false)   robot: state = PARKED', null, W(2.4));
+add('The phone starts charging', 'You plug the phone in. The MacroDroid macro “Power connected” sends an HTTP GET over Wi-Fi to the robot. The shared key in the link stops other devices from starting it.', 'MacroDroid: GET http://ROBOT_IP/start?k=KEY   robot: httpStart() -> handleCommand("START")', () => {
+  S.chg = true; phoneScreen.update(true, 'GET /start?k=KEY'); pk(phoneGroup, robotGroup, 'Phone -> Robot: GET /start?k=KEY');
+}, W(2));
+add('Robot checks its battery', 'startRun() reads the battery through a 20k/10k voltage divider. 7.40 V is above the 6.6 V minimum, so the robot sets state = GOING and ignores the home mark it is standing on.', 'if (readBatteryV() < BATT_MIN_V) refuse;  state = GOING', () => {
+  S.state = 'Going to plant 1'; log('Battery 7.40 V OK (min 6.6 V)');
+}, W(2));
+
+for (let i = 0; i < 3; i++) {
+  const n = i + 1;
+  add(`Following the line to plant ${n}`, 'Two IR sensors straddle the black tape. Neither on black: go straight. One on black: steer back. Every 120 ms the ultrasonic sensor checks the path and stops the robot closer than 15 cm. Try the obstacle switch before this step finishes.', 'followLine();  if (distCm < 15) state = BLOCKED_ST', () => { S.state = `Going to plant ${n}`; }, (dt) => moveTo(PX[i], 1, dt));
+  add(`Cross-mark: plant ${n} is here`, 'The cross-mark is wide enough that both IR sensors see black at once. That means “a plant is here”. The robot counts the plant, stops, waits 0.4 s to settle and enters the WATERING state.', 'cross = onBlackL() && onBlackR();  pos++;  state = WATERING', () => {
+    S.plant = n; S.state = `Watering plant ${n}`; S.moving = false; S.irL = S.irR = 1; log(`Both IR sensors on black: mark ${n}`);
+  }, W(1.6));
+  add(`Robot asks: “may I drip at plant ${n}?”`, 'The robot never controls the pump. It sends a request to the base station over Wi-Fi and waits for an answer.', `requestPump(pos) -> GET /api/pump?k=KEY&plant=${n}`, () => {
+    pk(robotGroup, baseGroup, `Robot -> Base: GET /api/pump?plant=${n}`);
+  }, W(1.8));
+  add('Base station checks every rule', 'The base runs the safety checks in order and refuses at the first one that fails. The limits live here, so a Wi-Fi fault or a wrong command cannot flood a plant.', 'tryPump(plant, ms)', (s) => {
+    const bad = [false, false, false, false, S.tank < CAP * 0.2, S.drips[i] >= 3, false, S.daily + 2.5 > 100];
+    s.f = bad.indexOf(true); S.deny = s.f >= 0; S.reason = s.f >= 0 ? CODES[s.f] : ''; resetChecks();
+  }, (dt, s) => {
+    s.t += dt; const k = Math.floor(s.t / 0.3);
+    for (let j = 0; j < 8 && j <= k; j++) { if (s.f >= 0 && j > s.f) break; mark(j, j !== s.f); }
+    if (s.t >= (s.f >= 0 ? s.f + 1 : 8) * 0.3 + 1) { $('res').textContent = S.deny ? `Answer: DENY:${S.reason}` : 'Answer: OK:500'; return true; }
+    return false;
+  });
+  add('Pump runs 500 ms, then switches itself off', 'Relay ON, a short drip falls from the nozzle, and the base’s own timer switches the relay OFF (hard cap 1 s). The scene slows the 0.5 s so you can watch it. The tank, daily total and plant counters update.', 'relayWrite(true); pumpOffAt = millis() + 500;  loop(): pumpStop()', (s) => {
+    if (S.deny) {
+      s.title = `Plant ${n}: pump refused`;
+      s.text = 'The base answered DENY, so no water is delivered. The robot waits 0.8 s and carries on. This is the low-tank lock protecting the pump from running dry.';
+      s.code = `tryPump() returns "${S.reason}";  robot: requestPump() -> -1`;
+      pk(baseGroup, robotGroup, `Base -> Robot: DENY:${S.reason}`, 0xff4040); log(`Pump refused: ${S.reason}`);
+    } else {
+      S.pump = true; S.drips[i]++; pk(baseGroup, robotGroup, 'Base -> Robot: OK:500', 0x22cc66); log(`Pump ON plant ${n} for 500 ms`);
+    }
+  }, (dt, s) => {
+    s.t += dt; if (S.deny) return s.t >= 2.2;
+    if (s.t < 1.6 && Math.random() < dt * 20) spawnDrop();
+    if (s.t >= 1.6 && S.pump) { S.pump = false; S.daily += 2.5; S.tank -= 2.5; plants[i].wet = 1; log('Pump OFF (automatic timer)'); }
+    return s.t >= 2.4;
+  });
+}
+
+add('Last plant done: U-turn', 'After the last plant the robot spins in place, finds the line again and starts back home. If the phone were unplugged earlier, it would finish the drip in progress and do this too.', 'goHome(true) -> turnAround();  state = RETURNING', () => {
+  S.state = 'Returning home'; S.irL = S.irR = 0; S.moving = false;
+}, (dt) => { S.rot = Math.min(Math.PI, S.rot + dt * 2.6); return S.rot >= Math.PI; });
+
+add('Following the line back home', 'On the way back each cross-mark counts the plant number down. At 0 the robot is on the home mark.', 'RETURNING: pos-- at each mark;  if (pos <= 0) state = PARKED', () => { S.moving = true; }, (dt) => {
+  const d = moveTo(HOME, -1, dt); S.plant = PX.filter((p) => p <= S.x + 0.01).length; return d;
+});
+
+add('Parked: round complete', '', 'state = PARKED; stopMotors()', (s) => {
+  S.state = 'Parked'; S.moving = false; S.plant = 0;
+  s.text = `Home mark reached. Water used: ${S.daily.toFixed(1)} ml of the 100 ml daily limit. Drips per plant: ${S.drips.join(' | ')}. The pump is off and the robot is parked.`;
+}, W(2.4));
+
+add('Phone unplugged: STOP', 'The macro “Power disconnected” sends /stop. The robot is already home, so nothing changes. If it arrives mid-run, the robot finishes any drip and heads home. The round is complete. Press Restart, then try the obstacle and low-tank switches.', 'MacroDroid: GET /stop?k=KEY   robot: httpStop() -> handleCommand("STOP")', () => {
+  S.chg = false; phoneScreen.update(false, 'GET /stop?k=KEY'); pk(phoneGroup, robotGroup, 'Phone -> Robot: GET /stop?k=KEY');
+}, W(2));
+
+function showStep() {
+  $('sn').textContent = `Step ${idx + 1} of ${steps.length}`;
+  $('st').textContent = cur.title;
+  $('sd').textContent = cur.text;
+  $('sc').textContent = cur.code;
+  $('prog').style.width = `${((idx + 1) / steps.length) * 100}%`;
+}
+function startStep(i) {
+  idx = i; cur = steps[i]; cur.t = 0; cur.title = cur.title0; cur.text = cur.text0; done = false; holdT = 0;
+  packets.forEach((p) => scene.remove(p.m)); packets = []; cur.enter(cur); showStep();
+}
+function skip() {
+  if (!done) { let n = 0; while (!done && n++ < 800) done = cur.upd(0.05, cur); }
+  if (idx < steps.length - 1) startStep(idx + 1);
+}
+function reset() {
+  S = { x: HOME, v: 0, rot: 0, state: 'Parked', plant: 0, batt: 7.4, dist: -1, tank: $('low').checked ? 150 : 800, daily: 0, pump: false, chg: false, irL: 0, irR: 0, moving: false, blocked: false, blockT: 0, drips: [0, 0, 0], deny: false, reason: '' };
+  lx = HOME; phoneScreen.update(false, 'Idle');
+  plants.forEach((p) => { p.wet = 0; p.k = 0; p.soilMat.color.setHex(0xffffff); p.soilMat.roughness = 0.94; p.soilMat.clearcoat = 0; p.leavesGroup.scale.setScalar(1); });
+  drops.forEach((d) => scene.remove(d.m)); drops = [];
+  splashes.forEach((s) => scene.remove(s.m)); splashes = [];
+  logs = []; $('log').textContent = ''; resetChecks(); updateTube(true); startStep(0);
+}
+
+$('bPlay').onclick = () => { playing = !playing; $('bPlay').textContent = playing ? 'Pause' : 'Auto-play'; };
+$('bNext').onclick = skip;
+$('bRestart').onclick = reset;
+$('spd').onchange = (e) => { speed = +e.target.value; };
+$('obs').onchange = (e) => { obstacle.visible = e.target.checked; };
+$('low').onchange = (e) => { S.tank = e.target.checked ? 150 : 800; };
+$('snd').onchange = (e) => { sndOn = e.target.checked; unlockAudio(); };
+
+const stateColor = (s) => s.startsWith('Going') ? 0x22cc66 : s.startsWith('Watering') ? 0x2f9bff : s.startsWith('Stopped') ? 0xff9a00 : s.startsWith('Returning') ? 0xb36bff : 0x888888;
+let last = performance.now(), lastOledTick = 0;
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000) * speed;
+  last = now;
+
+  if (!done) done = cur.upd(dt, cur);
+  else { holdT += dt; if (playing && idx < steps.length - 1 && holdT > 1.1) startStep(idx + 1); }
+
+  robotGroup.position.set(S.x, S.moving ? Math.abs(Math.sin(now / 90)) * 0.005 : 0, S.moving ? Math.sin(now / 200) * 0.028 : 0);
+  robotGroup.rotation.y = S.rot + (S.moving ? Math.sin(now / 200) * 0.05 : 0);
+
+  const fwd = (S.x - lx) * Math.cos(S.rot);
+  lx = S.x;
+  wheels.forEach((w) => { w.rotation.z -= fwd / 0.22; });
+
+  irLeds.forEach((mat, i) => {
+    const on = i === 0 ? S.irL : S.irR;
+    mat.color.setHex(on ? 0xff3b3b : 0x551818);
+    mat.emissive.setHex(on ? 0xff2222 : 0x220000);
+  });
+
+  const sc = stateColor(S.state);
+  statusMat.color.setHex(sc);
+  statusMat.emissive.setHex(sc);
+
+  if (S.state.startsWith('Going') || S.blocked) {
+    const uPhase = (now % 900) / 900;
+    ultraWave.scale.setScalar(1 + uPhase * 5);
+    ultraWave.material.opacity = (1 - uPhase) * 0.45;
+  } else ultraWave.material.opacity = 0;
+
+  pumpLedMat.color.setHex(S.pump ? 0xff3030 : 0x441111);
+  pumpLedMat.emissive.setHex(S.pump ? 0xff1111 : 0x220000);
+  const waterFrac = Math.max(0.03, S.tank / CAP);
+  waterMesh.scale.y = waterFrac;
+  const maxWaterY = 0.26 + 1.44 * waterFrac;
+  bubbles.forEach((b) => {
+    b.position.y += b.userData.speed * dt * (S.pump ? 2.5 : 0.4);
+    if (b.position.y > maxWaterY - 0.05) b.position.y = 0.3;
+  });
+
+  if (now - lastOledTick > 250) { lastOledTick = now; baseOled.update(S.tank, S.pump, S.daily); }
+
+  plants.forEach((p, idxP) => {
+    if (p.wet && p.k < 1) {
+      p.k = Math.min(1, p.k + dt * 0.8);
+      p.soilMat.color.setHex(0xffffff).lerp(wetSoilColor, p.k);
+      p.soilMat.roughness = 0.94 - p.k * 0.52;
+      p.soilMat.clearcoat = p.k * 0.65;
+      p.leavesGroup.scale.setScalar(1 + 0.1 * p.k);
+    }
+    p.leavesGroup.rotation.z = Math.sin(now * 0.0015 + idxP) * 0.025;
+  });
+
+  drops = drops.filter((d) => {
+    d.v += 9 * dt; d.m.position.y -= d.v * dt;
+    if (d.m.position.y < 0.61) {
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x9fd2ff, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
+      r.position.set(d.m.position.x, 0.61, d.m.position.z); r.rotation.x = -Math.PI / 2;
+      scene.add(r); splashes.push({ m: r, t: 0 }); scene.remove(d.m); return false;
+    }
+    return true;
+  });
+  splashes = splashes.filter((s) => {
+    s.t += dt; const k = s.t / 0.5;
+    if (k >= 1) { scene.remove(s.m); return false; }
+    s.m.scale.setScalar(1 + k * 4); s.m.material.opacity = 0.65 * (1 - k); return true;
+  });
+  packets = packets.filter((p) => {
+    p.t += dt / 1.4;
+    if (p.t >= 1) { scene.remove(p.m); return false; }
+    const v = anchor(p.a).lerp(anchor(p.b), p.t);
+    v.y += 1 + Math.sin(Math.PI * p.t) * 1.25;
+    p.m.position.copy(v); return true;
+  });
+
+  updateTube(false);
+  if (S.pump) {
+    const t = tipWorld(), h = t.y - 0.6;
+    streamMesh.visible = true; streamMesh.position.set(t.x, 0.6 + h / 2, t.z); streamMesh.scale.y = h;
+  } else streamMesh.visible = false;
+
+  if (camMode === 'follow') {
+    controls.target.lerp(V(S.x, 0.45, -0.35), 0.08);
+    camera.position.lerp(V(S.x + 2.8, 3.6, 5.2), 0.05);
+  } else if (camAnimating) {
+    camera.position.lerp(camGoal.pos, 0.08);
+    controls.target.lerp(camGoal.target, 0.08);
+    if (camera.position.distanceTo(camGoal.pos) < 0.04) camAnimating = false;
+  }
+  controls.update();
+
+  updateAudio(S.moving, S.v, S.pump);
+  if (!S.moving) S.v = 0;
+
+  $('r_phone').textContent = S.chg ? 'Charging' : 'Not charging';
+  $('r_state').textContent = S.state;
+  $('r_plant').textContent = S.plant;
+  $('r_batt').textContent = `${S.batt.toFixed(2)} V`;
+  $('r_dist').textContent = S.dist < 0 ? '--' : `${S.dist} cm`;
+  $('r_pump').textContent = S.pump ? 'RUNNING' : 'Off';
+  $('r_tank').textContent = `${Math.round(S.tank)} ml (${Math.round((S.tank / CAP) * 100)}%)`;
+  $('r_daily').textContent = `${S.daily.toFixed(1)} / 100 ml`;
+
+  const w = stage.clientWidth, h = stage.clientHeight;
+  labels.forEach((l) => {
+    const p = anchor(l[0]); p.y += l[2]; p.project(camera);
+    l.el.style.display = p.z > 1 ? 'none' : 'block';
+    l.el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
+    l.el.style.top = `${(-p.y * 0.5 + 0.5) * h}px`;
+  });
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
